@@ -1,0 +1,2067 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ND2 MFI Quantifier — Client-Side Confocal Fluorescence Analysis</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #020617;
+      color: #e2e8f0;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Custom sleek scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+    canvas.microscopy-canvas {
+      image-rendering: pixelated;
+      background-color: #000000;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-200 antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" stroke-opacity="0.4"></circle>
+            <circle cx="10" cy="10" r="3" fill="currentColor" fill-opacity="0.3"></circle>
+            <circle cx="15" cy="14" r="2" fill="currentColor"></circle>
+            <path stroke-linecap="round" d="M12 3v2m0 14v2M3 12h2m14 0h2"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2">
+            ND2 MFI Quantifier
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              100% Client-Side
+            </span>
+          </h1>
+          <p class="text-xs text-slate-400 hidden sm:block">Nikon .nd2 Confocal Z-Stack Fluorescence Intensity Analysis</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <button id="btnLoadDemo" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm shadow-indigo-500/20 transition flex items-center gap-1.5 cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
+          </svg>
+          <span>Load Demo (3 Replicates)</span>
+        </button>
+        <button id="btnOpenModal" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5 cursor-pointer">
+          <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span class="hidden sm:inline">Methodology</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Upload Dropzone & Progress -->
+    <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 shadow-xl">
+      <div id="dropZone" class="relative rounded-xl border-2 border-dashed border-slate-700 hover:border-cyan-500/70 bg-slate-950/60 p-6 text-center transition cursor-pointer group">
+        <input id="fileInput" type="file" accept=".nd2" multiple class="hidden" />
+        <div class="flex flex-col items-center justify-center gap-2">
+          <div class="w-12 h-12 rounded-xl bg-slate-900 border border-slate-800 group-hover:border-cyan-500/40 flex items-center justify-center transition">
+            <svg class="w-6 h-6 text-cyan-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+            </svg>
+          </div>
+          <div class="text-sm sm:text-base font-medium text-slate-200">
+            Drop Nikon <span class="font-mono text-cyan-400">.nd2</span> Z-stack files here, or <span class="text-cyan-400 underline underline-offset-2">browse files</span>
+          </div>
+          <p class="text-xs text-slate-400 max-w-xl">
+            Supports batch upload of single or multiple replicates (ND2 Ver 3.0 uncompressed &amp; lossless zlib-compressed). All binary parsing and quantification run locally in your browser — zero data leaves your computer.
+          </p>
+        </div>
+      </div>
+
+      <!-- Progress Bar -->
+      <div id="progressContainer" class="hidden mt-4 space-y-1.5">
+        <div class="flex items-center justify-between text-xs">
+          <span id="progressLabel" class="text-cyan-400 font-medium">Parsing ND2 files...</span>
+          <span id="progressPercent" class="font-mono text-slate-400">0%</span>
+        </div>
+        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+          <div id="progressBar" class="h-full bg-gradient-to-r from-cyan-500 to-indigo-500 transition-all duration-200" style="width: 0%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Workspace (Hidden until files are loaded) -->
+    <div id="workspace" class="hidden space-y-6">
+
+      <!-- File Tabs & Active File Metadata -->
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div id="fileTabs" class="flex flex-wrap items-center gap-2"></div>
+          <button id="btnClearAll" class="px-2.5 py-1 rounded-lg text-xs font-medium text-rose-400 hover:bg-rose-500/10 border border-rose-500/20 transition cursor-pointer">
+            Clear All
+          </button>
+        </div>
+        <div id="activeMetaBar" class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80 text-xs text-slate-300"></div>
+      </section>
+
+      <!-- Analysis Controls Panel -->
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <!-- Analysis Mode -->
+          <div class="space-y-1.5">
+            <label for="selectMode" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">Analysis Mode</label>
+            <select id="selectMode" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
+              <option value="mip" selected>Maximum Intensity Projection (MIP)</option>
+              <option value="mean">Mean Intensity Projection</option>
+              <option value="3d">Full 3D Z-Stack Volume</option>
+              <option value="slice">Single Z-Slice</option>
+            </select>
+          </div>
+
+          <!-- Thresholding Algorithm -->
+          <div class="space-y-1.5">
+            <label for="selectThreshold" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">Thresholding Method</label>
+            <select id="selectThreshold" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
+              <option value="li" selected>Li Minimum Cross-Entropy (Default)</option>
+              <option value="otsu">Otsu's Method</option>
+              <option value="triangle">Triangle Threshold</option>
+              <option value="manual">Manual Threshold (Per-Channel)</option>
+            </select>
+          </div>
+
+          <!-- Background Estimation -->
+          <div class="space-y-1.5">
+            <label for="selectBgMode" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">Background Estimation</label>
+            <select id="selectBgMode" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
+              <option value="cell-free" selected>Cell-Free Mask (Dilated Union)</option>
+              <option value="inverse">Per-Channel Inverse Mask</option>
+            </select>
+          </div>
+
+          <!-- Dilation Radius -->
+          <div id="dilationControl" class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <label for="inputDilation" class="text-xs font-semibold uppercase tracking-wider text-slate-400">BG Dilation Radius</label>
+              <span id="dilationValue" class="font-mono text-xs text-cyan-400">5 px</span>
+            </div>
+            <input id="inputDilation" type="range" min="0" max="15" value="5" class="w-full accent-cyan-500 cursor-pointer mt-2" />
+          </div>
+        </div>
+
+        <!-- Single Z-Slice Slider (Visible when mode === 'slice') -->
+        <div id="zSliceControl" class="hidden pt-3 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center gap-3">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 whitespace-nowrap">Active Z-Slice:</span>
+          <input id="inputZSlice" type="range" min="0" max="0" value="0" class="flex-1 accent-cyan-500 cursor-pointer" />
+          <span id="zSliceLabel" class="font-mono text-xs text-cyan-400 whitespace-nowrap">Z = 1 / 1</span>
+        </div>
+
+        <!-- Manual Threshold Inputs (Visible when threshold === 'manual') -->
+        <div id="manualThresholdPanel" class="hidden pt-3 border-t border-slate-800/80">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Manual Thresholds (AU)</div>
+          <div id="manualThresholdInputs" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+        </div>
+      </section>
+
+      <!-- Multi-Channel Interactive Viewer -->
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-white">Multi-Channel Confocal Viewer</h2>
+            <p id="viewerSubtitle" class="text-xs text-slate-400">Showing Maximum Intensity Projection</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="toggleMaskOverlay" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer">
+              Mask Overlay: OFF
+            </button>
+            <button id="toggleSatHighlight" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer">
+              Saturated Pixels: OFF
+            </button>
+            <button id="toggleAutoContrast" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-cyan-500/40 bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25 transition cursor-pointer">
+              Contrast: Auto (99.5%)
+            </button>
+          </div>
+        </div>
+
+        <div id="canvasGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4"></div>
+      </section>
+
+      <!-- Per-Image Quantitative Results Table -->
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-white">Quantitative Intensity Metrics — <span id="activeFileTitle" class="text-cyan-400 font-mono text-sm"></span></h2>
+            <p class="text-xs text-slate-400">Background-subtracted Mean Fluorescence Intensity (MFI), SBR, SNR, and saturation diagnostics.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnCopyPrism" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5 cursor-pointer">
+              <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              Copy for Prism / Excel
+            </button>
+            <button id="btnExportImageCSV" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-cyan-600 hover:bg-cyan-500 text-white transition flex items-center gap-1.5 cursor-pointer">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              Export Per-Image CSV
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-950/80 text-slate-400 border-b border-slate-800 text-[11px] uppercase tracking-wider">
+                <th class="py-3 px-3 font-semibold">Channel</th>
+                <th class="py-3 px-3 font-semibold text-right">Threshold</th>
+                <th class="py-3 px-3 font-semibold text-right">Signal MFI ± SD</th>
+                <th class="py-3 px-3 font-semibold text-right">Median</th>
+                <th class="py-3 px-3 font-semibold text-right">BG MFI ± SD</th>
+                <th class="py-3 px-3 font-semibold text-right">Net MFI</th>
+                <th class="py-3 px-3 font-semibold text-right">SBR</th>
+                <th class="py-3 px-3 font-semibold text-right">SNR</th>
+                <th class="py-3 px-3 font-semibold text-right">FG Area/Vol</th>
+                <th class="py-3 px-3 font-semibold text-right">Saturated</th>
+              </tr>
+            </thead>
+            <tbody id="perImageTableBody" class="divide-y divide-slate-800/70 tabular-nums"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Replicate Summary Table (Visible when >= 2 matching files) -->
+      <section id="replicateSection" class="hidden rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-white flex items-center gap-2">
+              Replicate Group Summary
+              <span id="replicateCountBadge" class="px-2 py-0.5 rounded-full text-xs font-mono bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">n = 3</span>
+            </h2>
+            <p class="text-xs text-slate-400">Mean ± Sample SD (n-1) across all uploaded replicates using current analysis settings.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btnCopySummaryPrism" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+              Copy Summary (TSV)
+            </button>
+            <button id="btnExportSummaryCSV" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer">
+              Export Summary CSV
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-950/80 text-slate-400 border-b border-slate-800 text-[11px] uppercase tracking-wider">
+                <th class="py-3 px-3 font-semibold">Channel</th>
+                <th class="py-3 px-3 font-semibold text-right">Signal MFI (Mean ± SD)</th>
+                <th class="py-3 px-3 font-semibold text-right">BG MFI (Mean ± SD)</th>
+                <th class="py-3 px-3 font-semibold text-right">Net MFI (Mean ± SD)</th>
+                <th class="py-3 px-3 font-semibold text-right">SBR (Mean ± SD)</th>
+                <th class="py-3 px-3 font-semibold text-right">SNR (Mean ± SD)</th>
+              </tr>
+            </thead>
+            <tbody id="replicateTableBody" class="divide-y divide-slate-800/70 tabular-nums"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Z-Stack Intensity Profile Chart -->
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold text-white">Z-Stack Intensity Profile</h2>
+            <p class="text-xs text-slate-400">Per-slice Signal MFI (solid lines) and Background MFI (dashed lines) across Z-depth.</p>
+          </div>
+          <div id="zProfileLegend" class="flex flex-wrap items-center gap-3 text-xs"></div>
+        </div>
+        <div class="relative w-full h-64 sm:h-72 rounded-xl bg-slate-950 border border-slate-800 p-2">
+          <canvas id="zProfileCanvas" class="w-full h-full block"></canvas>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Methodology Info Modal -->
+  <div id="infoModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto shadow-2xl p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-lg font-bold text-white">Methodology &amp; Technical Notes</h3>
+        <button id="btnCloseModal" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="space-y-3 text-sm text-slate-300 leading-relaxed">
+        <div>
+          <h4 class="font-semibold text-cyan-400">1. Pure Client-Side Nikon .nd2 (Ver 3.0) Parser</h4>
+          <p class="text-slate-400 text-xs mt-1">
+            Reads the binary chunk map signature at the end of the file (<code class="font-mono text-slate-300">ND2 CHUNK MAP SIGNATURE 0000001!</code>), extracts image dimensions, bit depth, and channel metadata from <code class="font-mono text-slate-300">ImageAttributesLV!</code> and <code class="font-mono text-slate-300">ImageTextInfoLV!</code>, and decodes interleaved 8-bit/16-bit Z-slices directly in browser memory.
+          </p>
+        </div>
+        <div>
+          <h4 class="font-semibold text-cyan-400">2. Li Minimum Cross-Entropy Thresholding</h4>
+          <p class="text-slate-400 text-xs mt-1">
+            Default segmentation uses Li's iterative minimum cross-entropy algorithm, which minimizes the cross-entropy between the foreground and background intensity distributions. It is well-suited for confocal fluorescence with punctate staining (e.g., LNP uptake) where Otsu's method can over-threshold dim cellular signal.
+          </p>
+        </div>
+        <div>
+          <h4 class="font-semibold text-cyan-400">3. Cell-Free Background Mask (Dilated Union)</h4>
+          <p class="text-slate-400 text-xs mt-1">
+            To prevent out-of-focus cellular halo or dim cytoplasm from inflating background estimates, the foreground masks of all channels are combined (union) and morphologically dilated by a configurable radius (default 5 px). All pixels outside this dilated union form the shared cell-free background region.
+          </p>
+        </div>
+        <div>
+          <h4 class="font-semibold text-cyan-400">4. Negative PMT Offset &amp; Clipped Background</h4>
+          <p class="text-slate-400 text-xs mt-1">
+            Confocal channels acquired with a negative PMT offset (e.g., DAPI at Offset -25) clip cell-free background pixels to 0 AU. When Background MFI or Background SD equals 0, SBR (<code class="font-mono">Signal / BG</code>) and SNR (<code class="font-mono">Net MFI / BG SD</code>) are mathematically undefined and reported as <code class="font-mono text-amber-400">N/A (BG=0)</code>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+    <div id="toastInner" class="px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white shadow-xl flex items-center gap-2">
+      <span id="toastIcon" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      <span id="toastMsg">Notification</span>
+    </div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * ND2 MFI QUANTIFIER — PURE CLIENT-SIDE CONFOCAL ANALYSIS ENGINE
+     *************************************************************************/
+
+    // =========================================================================
+    // 1. GLOBAL APPLICATION STATE
+    // =========================================================================
+    const state = {
+      datasets: [],          // Array of parsed ND2 dataset objects
+      activeIndex: 0,        // Currently selected dataset index
+      mode: 'mip',           // 'mip' | 'mean' | '3d' | 'slice'
+      thresholdMethod: 'li', // 'li' | 'otsu' | 'triangle' | 'manual'
+      bgMode: 'cell-free',   // 'cell-free' | 'inverse'
+      dilationRadius: 5,     // 0 - 15 px
+      activeZSlice: 0,       // For 'slice' mode
+      manualThresholds: [],  // Per-channel manual threshold values
+      showMaskOverlay: false,
+      showSatHighlight: false,
+      autoContrast: true,
+      resultsCache: [],      // Computed quantification results per dataset
+    };
+
+    // =========================================================================
+    // 2. UI UTILITIES (TOAST, CLIPBOARD, LUTS)
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(message, type = 'success') {
+      const toast = document.getElementById('toast');
+      const icon = document.getElementById('toastIcon');
+      const msg = document.getElementById('toastMsg');
+      msg.textContent = message;
+      icon.className = 'w-2 h-2 rounded-full ' + (
+        type === 'error' ? 'bg-rose-400' :
+        type === 'warn' ? 'bg-amber-400' : 'bg-emerald-400'
+      );
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 3200);
+    }
+
+    function copyTextToClipboard(text, successMsg) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) {
+          showToast(successMsg || 'Copied to clipboard!');
+        } else {
+          showToast('Copy failed. Please try exporting CSV.', 'error');
+        }
+      } catch (err) {
+        showToast('Clipboard error: ' + err.message, 'error');
+      }
+    }
+
+    function downloadCSV(filename, csvContent) {
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${filename}`);
+    }
+
+    /**
+     * Determine RGB fluorescence LUT color based on channel name and index.
+     */
+    function getChannelLUT(name, index) {
+      const lower = (name || '').toLowerCase();
+      if (lower.includes('dapi') || lower.includes('hoechst') || lower.includes('405') || lower.includes('403')) {
+        return { r: 60, g: 130, b: 255, hex: '#3b82f6', label: 'Blue' };
+      }
+      if (lower.includes('fitc') || lower.includes('gfp') || lower.includes('dio') || lower.includes('488') || lower.includes('green') || lower.includes('alexa 488')) {
+        return { r: 34, g: 225, b: 100, hex: '#22c55e', label: 'Green' };
+      }
+      if (lower.includes('alx647') || lower.includes('647') || lower.includes('cy5') || lower.includes('640') || lower.includes('far red')) {
+        return { r: 232, g: 68, b: 245, hex: '#e879f9', label: 'Magenta' };
+      }
+      if (lower.includes('rhod') || lower.includes('mcherry') || lower.includes('561') || lower.includes('red') || lower.includes('cy3') || lower.includes('tritc')) {
+        return { r: 251, g: 92, b: 60, hex: '#fb7185', label: 'Red/Orange' };
+      }
+      const fallbacks = [
+        { r: 60, g: 130, b: 255, hex: '#3b82f6', label: 'Blue' },
+        { r: 34, g: 225, b: 100, hex: '#22c55e', label: 'Green' },
+        { r: 251, g: 92, b: 60, hex: '#fb7185', label: 'Red/Orange' },
+        { r: 232, g: 68, b: 245, hex: '#e879f9', label: 'Magenta' },
+        { r: 34, g: 211, b: 238, hex: '#22d3ee', label: 'Cyan' },
+      ];
+      return fallbacks[index % fallbacks.length];
+    }
+
+    // =========================================================================
+    // 3. REAL NIKON .ND2 (VER 3.0) BINARY PARSER
+    // =========================================================================
+    async function inflateZlib(compressedBytes) {
+      if (typeof DecompressionStream === 'undefined') {
+        throw new Error('Browser does not support DecompressionStream for zlib-compressed ND2 slices.');
+      }
+      const ds = new DecompressionStream('deflate');
+      const writer = ds.writable.getWriter();
+      writer.write(compressedBytes);
+      writer.close();
+      const chunks = [];
+      const reader = ds.readable.getReader();
+      let totalLength = 0;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        totalLength += value.byteLength;
+      }
+      const out = new Uint8Array(totalLength);
+      let offset = 0;
+      for (const chunk of chunks) {
+        out.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      return out;
+    }
+
+    async function parseND2Buffer(arrayBuffer, fileName) {
+      const view = new DataView(arrayBuffer);
+      const bytes = new Uint8Array(arrayBuffer);
+      const totalLen = arrayBuffer.byteLength;
+
+      if (totalLen < 64) {
+        throw new Error('File is too small to be a valid ND2 file.');
+      }
+
+      // 1. Locate Chunk Map signature in the last 40 bytes
+      const sigStr = 'ND2 CHUNK MAP SIGNATURE 0000001!';
+      const sigOffset = totalLen - 40;
+      let foundSig = '';
+      for (let i = 0; i < 32; i++) {
+        foundSig += String.fromCharCode(bytes[sigOffset + i]);
+      }
+      if (foundSig !== sigStr) {
+        throw new Error('Invalid ND2 Ver 3.0 signature. Ensure this is a Nikon .nd2 file.');
+      }
+
+      // Little-endian uint64 chunkMapOffset
+      const chunkMapOffset = Number(view.getBigUint64(totalLen - 8, true));
+      if (chunkMapOffset <= 0 || chunkMapOffset >= totalLen) {
+        throw new Error('Corrupted ND2 chunk map offset.');
+      }
+
+      // 2. Read Chunk Map Header
+      const magic = view.getUint32(chunkMapOffset, true);
+      if (magic !== 0x0abeceda) {
+        throw new Error(`Unexpected chunk map magic: 0x${magic.toString(16)}`);
+      }
+      const mapNameLen = view.getUint32(chunkMapOffset + 4, true);
+      const mapDataLen = Number(view.getBigUint64(chunkMapOffset + 8, true));
+      let pos = chunkMapOffset + 16 + mapNameLen;
+      const mapEnd = pos + mapDataLen;
+
+      // 3. Parse Chunk Map Entries
+      const chunkMap = new Map();
+      while (pos < mapEnd && pos < totalLen - 16) {
+        let nameEnd = pos;
+        while (nameEnd < mapEnd && bytes[nameEnd] !== 0x21) { // '!' = 0x21
+          nameEnd++;
+        }
+        if (nameEnd >= mapEnd) break;
+        let name = '';
+        for (let i = pos; i <= nameEnd; i++) {
+          name += String.fromCharCode(bytes[i]);
+        }
+        pos = nameEnd + 1;
+        if (pos + 16 > totalLen) break;
+        const offset = Number(view.getBigUint64(pos, true));
+        const length = Number(view.getBigUint64(pos + 8, true));
+        pos += 16;
+
+        if (name === sigStr) break;
+        chunkMap.set(name, { offset, length });
+      }
+
+      // Helper to get chunk payload slice
+      function getChunkDataSlice(chunkName) {
+        const entry = chunkMap.get(chunkName);
+        if (!entry) return null;
+        const cMagic = view.getUint32(entry.offset, true);
+        if (cMagic !== 0x0abeceda) return null;
+        const cNameLen = view.getUint32(entry.offset + 4, true);
+        const cDataLen = Number(view.getBigUint64(entry.offset + 8, true));
+        const dataStart = entry.offset + 16 + cNameLen;
+        return { dataStart, dataLen: cDataLen };
+      }
+
+      // 4. Parse ImageAttributesLV!
+      const attrChunk = getChunkDataSlice('ImageAttributesLV!');
+      if (!attrChunk) {
+        throw new Error('Missing ImageAttributesLV! chunk in ND2 file.');
+      }
+
+      function findUTF16Uint32(start, length, keyStr) {
+        // Build UTF-16LE null-terminated pattern
+        const pat = new Uint8Array((keyStr.length + 1) * 2);
+        for (let i = 0; i < keyStr.length; i++) {
+          const code = keyStr.charCodeAt(i);
+          pat[i * 2] = code & 0xff;
+          pat[i * 2 + 1] = (code >> 8) & 0xff;
+        }
+        pat[keyStr.length * 2] = 0;
+        pat[keyStr.length * 2 + 1] = 0;
+
+        const end = start + length - pat.length - 4;
+        for (let i = start; i <= end; i++) {
+          let match = true;
+          for (let j = 0; j < pat.length; j++) {
+            if (bytes[i + j] !== pat[j]) {
+              match = false;
+              break;
+            }
+          }
+          if (match) {
+            return view.getUint32(i + pat.length, true);
+          }
+        }
+        return null;
+      }
+
+      const width = findUTF16Uint32(attrChunk.dataStart, attrChunk.dataLen, 'uiWidth') || 512;
+      const height = findUTF16Uint32(attrChunk.dataStart, attrChunk.dataLen, 'uiHeight') || 512;
+      const widthBytes = findUTF16Uint32(attrChunk.dataStart, attrChunk.dataLen, 'uiWidthBytes') || 0;
+      const numChannels = findUTF16Uint32(attrChunk.dataStart, attrChunk.dataLen, 'uiComp') || 1;
+      const bpcInMemory = findUTF16Uint32(attrChunk.dataStart, attrChunk.dataLen, 'uiBpcInMemory') || 16;
+      const bpcSignificant = findUTF16Uint32(attrChunk.dataStart, attrChunk.dataLen, 'uiBpcSignificant') || 12;
+      const numSlices = findUTF16Uint32(attrChunk.dataStart, attrChunk.dataLen, 'uiSequenceCount') || 1;
+      // Nikon ND2 eCompression: 2 = Uncompressed (None), 0 = Lossless (zlib), 1 = Lossy
+      const compressionVal = findUTF16Uint32(attrChunk.dataStart, attrChunk.dataLen, 'eCompression');
+      const compression = compressionVal !== null ? compressionVal : 2;
+
+      // 5. Parse ImageTextInfoLV! for channel names & acquisition metadata
+      let channelNames = [];
+      let objective = 'Unknown Objective';
+      let camera = 'Nikon Confocal';
+      let pmtOffsets = [];
+      let laserInfo = [];
+
+      const textChunk = getChunkDataSlice('ImageTextInfoLV!');
+      if (textChunk) {
+        const decoder = new TextDecoder('utf-16le', { fatal: false });
+        const rawText = decoder.decode(bytes.subarray(textChunk.dataStart, textChunk.dataStart + textChunk.dataLen));
+
+        // Extract Plane #N: Name: ...
+        const planeRegex = /Plane #\d+:[\s\S]*?Name:\s*([^\r\n\0]+)/g;
+        let m;
+        while ((m = planeRegex.exec(rawText)) !== null) {
+          channelNames.push(m[1].trim());
+        }
+
+        const objMatch = rawText.match(/Objective(?:\s*Name)?:\s*([^\r\n\0]+)/i);
+        if (objMatch) objective = objMatch[1].trim();
+
+        const camMatch = rawText.match(/(?:Camera|Microscope|Detector)\s*Name:\s*([^\r\n\0]+)/i);
+        if (camMatch) camera = camMatch[1].trim();
+
+        // Extract PMT offsets if present
+        const offsetRegex = /(?:PMT\s*)?Offset:\s*(-?\d+(?:\.\d+)?)/gi;
+        while ((m = offsetRegex.exec(rawText)) !== null) {
+          pmtOffsets.push(parseFloat(m[1]));
+        }
+
+        // Extract laser wavelengths
+        const laserRegex = /(\d{3}(?:\.\d+)?)\s*nm/gi;
+        const laserSet = new Set();
+        while ((m = laserRegex.exec(rawText)) !== null) {
+          laserSet.add(m[1] + ' nm');
+        }
+        laserInfo = Array.from(laserSet).slice(0, numChannels);
+      }
+
+      // Fallback channel names
+      while (channelNames.length < numChannels) {
+        channelNames.push(`CH${channelNames.length + 1}`);
+      }
+      channelNames = channelNames.slice(0, numChannels);
+
+      // 6. Read ImageDataSeq|{z}! Z-slices
+      const bytesPerSample = bpcInMemory === 8 ? 1 : 2;
+      const tightRowBytes = width * numChannels * bytesPerSample;
+      const rowStride = widthBytes >= tightRowBytes ? widthBytes : tightRowBytes;
+      const expectedBytes = height * rowStride;
+      const tightExpectedBytes = height * tightRowBytes;
+
+      // channels[c][z] = Uint16Array(width * height)
+      const channels = Array.from({ length: numChannels }, () => new Array(numSlices));
+      let actualSlices = 0;
+
+      for (let z = 0; z < numSlices; z++) {
+        const sliceChunk = getChunkDataSlice(`ImageDataSeq|${z}!`);
+        if (!sliceChunk || sliceChunk.dataLen <= 8) continue;
+
+        // Skip 8-byte float64 timestamp at start of ImageDataSeq payload
+        const payload = bytes.subarray(sliceChunk.dataStart + 8, sliceChunk.dataStart + sliceChunk.dataLen);
+        let pixelBytes = null;
+        let effectiveRowStride = rowStride;
+
+        if (payload.byteLength >= expectedBytes) {
+          pixelBytes = payload;
+          effectiveRowStride = rowStride;
+        } else if (payload.byteLength >= tightExpectedBytes) {
+          pixelBytes = payload;
+          effectiveRowStride = tightRowBytes;
+        } else if (compression === 0 || (payload.byteLength > 0 && payload[0] === 0x78)) {
+          try {
+            pixelBytes = await inflateZlib(payload);
+            effectiveRowStride = pixelBytes.byteLength >= expectedBytes ? rowStride : tightRowBytes;
+          } catch (err) {
+            throw new Error(`Failed to decompress zlib Z-slice ${z}: ${err.message}`);
+          }
+        } else if (compression === 1) {
+          throw new Error('Lossy compressed ND2 files (eCompression=1) are not supported. Please save as uncompressed or lossless ND2.');
+        } else {
+          throw new Error(`Unexpected pixel buffer size in Z-slice ${z} (${payload.byteLength} bytes vs expected ${expectedBytes} bytes, eCompression=${compression}).`);
+        }
+
+        const pixelView = new DataView(pixelBytes.buffer, pixelBytes.byteOffset, pixelBytes.byteLength);
+
+        for (let c = 0; c < numChannels; c++) {
+          channels[c][actualSlices] = new Uint16Array(width * height);
+        }
+
+        for (let y = 0; y < height; y++) {
+          const rowOffset = y * effectiveRowStride;
+          const dstRow = y * width;
+          if (bytesPerSample === 2) {
+            for (let x = 0; x < width; x++) {
+              const pxBase = rowOffset + x * numChannels * 2;
+              for (let c = 0; c < numChannels; c++) {
+                channels[c][actualSlices][dstRow + x] = pixelView.getUint16(pxBase + c * 2, true);
+              }
+            }
+          } else {
+            for (let x = 0; x < width; x++) {
+              const pxBase = rowOffset + x * numChannels;
+              for (let c = 0; c < numChannels; c++) {
+                channels[c][actualSlices][dstRow + x] = pixelBytes[pxBase + c];
+              }
+            }
+          }
+        }
+        actualSlices++;
+      }
+
+      if (actualSlices === 0) {
+        throw new Error('No ImageDataSeq slices found in ND2 file.');
+      }
+
+      // Trim arrays if fewer slices found than declared
+      if (actualSlices < numSlices) {
+        for (let c = 0; c < numChannels; c++) {
+          channels[c] = channels[c].slice(0, actualSlices);
+        }
+      }
+
+      return {
+        id: 'nd2_' + Math.random().toString(36).slice(2, 9),
+        fileName,
+        width,
+        height,
+        numChannels,
+        numSlices: actualSlices,
+        bpcInMemory,
+        bpcSignificant,
+        maxVal: (1 << bpcSignificant) - 1,
+        channelNames,
+        objective,
+        camera,
+        pmtOffsets,
+        laserInfo,
+        channels,
+      };
+    }
+
+    // =========================================================================
+    // 4. SYNTHETIC DEMO DATASET GENERATOR (3 REALISTIC 12-BIT REPLICATES)
+    // =========================================================================
+    function generateDemoDataset() {
+      const width = 256;
+      const height = 256;
+      const numSlices = 15;
+      const bpcSignificant = 12;
+      const maxVal = 4095;
+      const channelNames = ['DAPI (403.4 nm)', 'FITC (488.3 nm)', 'Rhodamine Red X (561.3 nm)'];
+
+      // Seeded PRNG for reproducibility
+      function createRng(seed) {
+        let s = seed >>> 0;
+        return () => {
+          s = (s * 1664525 + 1013904223) >>> 0;
+          return s / 4294967296;
+        };
+      }
+
+      function randn(rng) {
+        let u = 0, v = 0;
+        while (u === 0) u = rng();
+        while (v === 0) v = rng();
+        return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+      }
+
+      const configs = [
+        { name: 'PNT1a_NMC_LNP_Rep061_Demo.nd2', seed: 1061, dapiScale: 1.05, fitcScale: 1.08, rhodScale: 1.06, satBoost: 0 },
+        { name: 'PNT1a_NMC_LNP_Rep062_Demo.nd2', seed: 2062, dapiScale: 0.98, fitcScale: 0.92, rhodScale: 1.02, satBoost: 1 },
+        { name: 'PNT1a_NMC_LNP_Rep065_Demo.nd2', seed: 3065, dapiScale: 0.86, fitcScale: 1.00, rhodScale: 0.88, satBoost: 2 },
+      ];
+
+      return configs.map((cfg) => {
+        const rng = createRng(cfg.seed);
+        const channels = [
+          Array.from({ length: numSlices }, () => new Uint16Array(width * height)),
+          Array.from({ length: numSlices }, () => new Uint16Array(width * height)),
+          Array.from({ length: numSlices }, () => new Uint16Array(width * height)),
+        ];
+
+        // Generate 7-9 cells in the FOV
+        const numCells = 7 + Math.floor(rng() * 3);
+        const cells = [];
+        for (let i = 0; i < numCells; i++) {
+          const cx = 36 + rng() * (width - 72);
+          const cy = 36 + rng() * (height - 72);
+          const cz = 4 + rng() * (numSlices - 8);
+          const rx = 14 + rng() * 10;
+          const ry = 12 + rng() * 9;
+          const rz = 3.2 + rng() * 2.0;
+          // Puncta (LNP clusters) around each cell
+          const puncta = [];
+          const numPuncta = 6 + Math.floor(rng() * 8);
+          for (let p = 0; p < numPuncta; p++) {
+            const angle = rng() * Math.PI * 2;
+            const dist = 0.6 + rng() * 1.1;
+            puncta.push({
+              px: cx + Math.cos(angle) * rx * dist,
+              py: cy + Math.sin(angle) * ry * dist,
+              pz: cz + (rng() - 0.5) * rz * 1.3,
+              pr: 2.0 + rng() * 2.2,
+              amp: (220 + rng() * 380) * cfg.rhodScale,
+            });
+          }
+          cells.push({ cx, cy, cz, rx, ry, rz, puncta, intensity: 0.8 + rng() * 0.4 });
+        }
+
+        for (let z = 0; z < numSlices; z++) {
+          const ch0 = channels[0][z];
+          const ch1 = channels[1][z];
+          const ch2 = channels[2][z];
+
+          for (let y = 0; y < height; y++) {
+            const row = y * width;
+            for (let x = 0; x < width; x++) {
+              let vDapi = 0;
+              let vFitc = 48.5 + randn(rng) * 4.5;
+              let vRhod = 45.2 + randn(rng) * 5.0;
+
+              for (let i = 0; i < cells.length; i++) {
+                const c = cells[i];
+                const dx = (x - c.cx) / c.rx;
+                const dy = (y - c.cy) / c.ry;
+                const dz = (z - c.cz) / c.rz;
+                const d2 = dx * dx + dy * dy + dz * dz;
+
+                // DAPI nucleus
+                if (d2 < 1.2) {
+                  const nuc = Math.exp(-d2 * 1.8) * 1150 * cfg.dapiScale * c.intensity;
+                  vDapi += nuc;
+                }
+
+                // FITC cell mask / cytoplasm (wider than nucleus)
+                const c2 = (dx * dx) / 2.6 + (dy * dy) / 2.6 + (dz * dz) / 1.8;
+                if (c2 < 1.5) {
+                  const cyto = Math.exp(-c2 * 1.3) * 145 * cfg.fitcScale * c.intensity;
+                  vFitc += cyto;
+                }
+
+                // Rhodamine punctate LNP signal
+                if (c2 < 2.2) {
+                  vRhod += Math.exp(-c2 * 1.6) * 55 * cfg.rhodScale;
+                  for (let p = 0; p < c.puncta.length; p++) {
+                    const pt = c.puncta[p];
+                    const pdx = x - pt.px;
+                    const pdy = y - pt.py;
+                    const pdz = (z - pt.pz) * 2.5;
+                    const pd2 = (pdx * pdx + pdy * pdy + pdz * pdz) / (pt.pr * pt.pr);
+                    if (pd2 < 3.0) {
+                      vRhod += Math.exp(-pd2) * pt.amp;
+                    }
+                  }
+                }
+              }
+
+              // Simulate negative PMT offset (-25) on DAPI clipping background to 0
+              vDapi = vDapi > 18 ? vDapi + randn(rng) * 14 : 0;
+
+              // Add a few realistic saturated pixels in Rep 2 & 3
+              if (cfg.satBoost > 0 && z === Math.floor(numSlices / 2)) {
+                if (x === 120 && y >= 118 && y < 118 + cfg.satBoost * 2) vRhod = maxVal;
+                if (cfg.satBoost === 2 && x === 80 && y >= 90 && y < 93) vDapi = maxVal;
+              }
+
+              ch0[row + x] = Math.max(0, Math.min(maxVal, Math.round(vDapi)));
+              ch1[row + x] = Math.max(0, Math.min(maxVal, Math.round(vFitc)));
+              ch2[row + x] = Math.max(0, Math.min(maxVal, Math.round(vRhod)));
+            }
+          }
+        }
+
+        return {
+          id: 'demo_' + cfg.seed,
+          fileName: cfg.name,
+          width,
+          height,
+          numChannels: 3,
+          numSlices,
+          bpcInMemory: 16,
+          bpcSignificant,
+          maxVal,
+          channelNames,
+          objective: 'Plan Apo 60x Oil',
+          camera: 'Nikon A1plus (Synthetic Demo)',
+          pmtOffsets: [-25, 0, 0],
+          laserInfo: ['403.4 nm', '488.3 nm', '561.3 nm'],
+          channels,
+        };
+      });
+    }
+
+    // =========================================================================
+    // 5. THRESHOLDING & MORPHOLOGY ALGORITHMS
+    // =========================================================================
+    function buildHistogram(data, maxVal) {
+      const bins = maxVal + 1;
+      const hist = new Uint32Array(bins);
+      for (let i = 0; i < data.length; i++) {
+        const v = data[i];
+        hist[v < bins ? v : bins - 1]++;
+      }
+      return hist;
+    }
+
+    /**
+     * Li's Minimum Cross-Entropy Thresholding (Iterative)
+     */
+    function thresholdLi(hist) {
+      let total = 0;
+      let sum = 0;
+      let minVal = -1;
+      let maxVal = 0;
+      for (let i = 0; i < hist.length; i++) {
+        if (hist[i] > 0) {
+          if (minVal === -1) minVal = i;
+          maxVal = i;
+          total += hist[i];
+          sum += i * hist[i];
+        }
+      }
+      if (total === 0 || minVal === maxVal) return minVal > 0 ? minVal : 1;
+
+      let tNew = sum / total; // Start at mean
+      let tOld = -1;
+      let iter = 0;
+      const eps = 0.5;
+
+      while (Math.abs(tNew - tOld) > eps && iter < 100) {
+        tOld = tNew;
+        const tInt = Math.floor(tOld);
+        let bgCount = 0, bgSum = 0;
+        let fgCount = 0, fgSum = 0;
+
+        for (let i = minVal; i <= tInt; i++) {
+          bgCount += hist[i];
+          bgSum += i * hist[i];
+        }
+        for (let i = tInt + 1; i <= maxVal; i++) {
+          fgCount += hist[i];
+          fgSum += i * hist[i];
+        }
+
+        if (bgCount === 0 || fgCount === 0) break;
+
+        const mBg = bgSum / bgCount;
+        const mFg = fgSum / fgCount;
+        if (mBg <= 0 || mFg <= 0 || Math.abs(mFg - mBg) < 1e-6) {
+          tNew = (mBg + mFg) / 2;
+          break;
+        }
+
+        const num = mFg - mBg;
+        const den = Math.log(mFg) - Math.log(mBg);
+        tNew = num / den;
+        iter++;
+      }
+
+      return Math.max(1, Math.round(tNew));
+    }
+
+    /**
+     * Otsu's Method
+     */
+    function thresholdOtsu(hist) {
+      let total = 0;
+      let sum = 0;
+      for (let i = 0; i < hist.length; i++) {
+        total += hist[i];
+        sum += i * hist[i];
+      }
+      if (total === 0) return 1;
+
+      let sumB = 0;
+      let wB = 0;
+      let maxVar = -1;
+      let threshold = 1;
+
+      for (let t = 0; t < hist.length; t++) {
+        wB += hist[t];
+        if (wB === 0) continue;
+        const wF = total - wB;
+        if (wF === 0) break;
+        sumB += t * hist[t];
+        const mB = sumB / wB;
+        const mF = (sum - sumB) / wF;
+        const between = wB * wF * (mB - mF) * (mB - mF);
+        if (between > maxVar) {
+          maxVar = between;
+          threshold = t;
+        }
+      }
+      return Math.max(1, threshold);
+    }
+
+    /**
+     * Triangle Thresholding
+     */
+    function thresholdTriangle(hist) {
+      let minIdx = -1, maxIdx = 0;
+      let peakIdx = 0, peakVal = 0;
+      for (let i = 0; i < hist.length; i++) {
+        if (hist[i] > 0) {
+          if (minIdx === -1) minIdx = i;
+          maxIdx = i;
+          if (hist[i] > peakVal) {
+            peakVal = hist[i];
+            peakIdx = i;
+          }
+        }
+      }
+      if (minIdx === -1 || minIdx === maxIdx) return 1;
+
+      // Line from (peakIdx, peakVal) to (maxIdx, 0)
+      const x1 = peakIdx, y1 = peakVal;
+      const x2 = maxIdx, y2 = 0;
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const norm = Math.sqrt(dx * dx + dy * dy) || 1;
+
+      let maxDist = -1;
+      let bestT = peakIdx + 1;
+      for (let i = peakIdx; i <= maxIdx; i++) {
+        const dist = Math.abs(dy * i - dx * hist[i] + x2 * y1 - y2 * x1) / norm;
+        if (dist > maxDist) {
+          maxDist = dist;
+          bestT = i;
+        }
+      }
+      return Math.max(1, bestT);
+    }
+
+    /**
+     * Fast 2D Morphological Dilation with circular structuring element
+     */
+    function dilateMask2D(mask, width, height, radius) {
+      if (radius <= 0) return new Uint8Array(mask);
+      const out = new Uint8Array(width * height);
+      // Precompute disk offsets
+      const offsets = [];
+      const r2 = radius * radius;
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          if (dx * dx + dy * dy <= r2) {
+            offsets.push([dx, dy]);
+          }
+        }
+      }
+      for (let y = 0; y < height; y++) {
+        const row = y * width;
+        for (let x = 0; x < width; x++) {
+          if (mask[row + x]) {
+            for (let k = 0; k < offsets.length; k++) {
+              const nx = x + offsets[k][0];
+              const ny = y + offsets[k][1];
+              if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
+                out[ny * width + nx] = 1;
+              }
+            }
+          }
+        }
+      }
+      return out;
+    }
+
+    // =========================================================================
+    // 6. QUANTIFICATION ENGINE
+    // =========================================================================
+    function computeProjection(dataset, mode, sliceIdx) {
+      const { width, height, numChannels, numSlices, channels } = dataset;
+      const len = width * height;
+      const projected = [];
+
+      for (let c = 0; c < numChannels; c++) {
+        const out = new Uint16Array(len);
+        if (mode === 'slice') {
+          const z = Math.max(0, Math.min(numSlices - 1, sliceIdx));
+          out.set(channels[c][z]);
+        } else if (mode === 'mip') {
+          for (let z = 0; z < numSlices; z++) {
+            const sl = channels[c][z];
+            for (let i = 0; i < len; i++) {
+              if (sl[i] > out[i]) out[i] = sl[i];
+            }
+          }
+        } else if (mode === 'mean') {
+          const acc = new Float64Array(len);
+          for (let z = 0; z < numSlices; z++) {
+            const sl = channels[c][z];
+            for (let i = 0; i < len; i++) acc[i] += sl[i];
+          }
+          for (let i = 0; i < len; i++) out[i] = Math.round(acc[i] / numSlices);
+        }
+        projected.push(out);
+      }
+      return projected;
+    }
+
+    function computeMedianFromHist(hist, totalCount) {
+      if (totalCount === 0) return 0;
+      const half = totalCount / 2;
+      let acc = 0;
+      for (let i = 0; i < hist.length; i++) {
+        acc += hist[i];
+        if (acc >= half) return i;
+      }
+      return 0;
+    }
+
+    function quantifyDataset(dataset) {
+      const { width, height, numChannels, numSlices, maxVal, channels } = dataset;
+      const len = width * height;
+      const mode = state.mode;
+      const method = state.thresholdMethod;
+      const bgMode = state.bgMode;
+      const dilation = state.dilationRadius;
+
+      // Always compute 2D display projection (MIP for '3d' viewer, or selected mode)
+      const displayMode = mode === '3d' ? 'mip' : mode;
+      const displayPlanes = computeProjection(dataset, displayMode, state.activeZSlice);
+
+      const channelMetrics = [];
+      const fgMasks2D = [];
+      let bgMask2D = new Uint8Array(len);
+
+      if (mode !== '3d') {
+        // --- 2D Quantification (MIP / Mean / Single Slice) ---
+        const thresholds = [];
+        const unionMask = new Uint8Array(len);
+
+        for (let c = 0; c < numChannels; c++) {
+          const plane = displayPlanes[c];
+          const hist = buildHistogram(plane, maxVal);
+          let t;
+          if (method === 'manual') {
+            t = state.manualThresholds[c] !== undefined ? state.manualThresholds[c] : thresholdLi(hist);
+          } else if (method === 'otsu') {
+            t = thresholdOtsu(hist);
+          } else if (method === 'triangle') {
+            t = thresholdTriangle(hist);
+          } else {
+            t = thresholdLi(hist);
+          }
+          thresholds.push(t);
+
+          const fg = new Uint8Array(len);
+          for (let i = 0; i < len; i++) {
+            if (plane[i] >= t) {
+              fg[i] = 1;
+              unionMask[i] = 1;
+            }
+          }
+          fgMasks2D.push(fg);
+        }
+
+        const dilatedUnion = dilateMask2D(unionMask, width, height, dilation);
+        for (let i = 0; i < len; i++) {
+          bgMask2D[i] = dilatedUnion[i] ? 0 : 1;
+        }
+
+        for (let c = 0; c < numChannels; c++) {
+          const plane = displayPlanes[c];
+          const fg = fgMasks2D[c];
+          const bg = bgMode === 'cell-free' ? bgMask2D : null;
+
+          let fgCount = 0, fgSum = 0, fgSq = 0;
+          let bgCount = 0, bgSum = 0, bgSq = 0;
+          let satCount = 0;
+          const fgHist = new Uint32Array(maxVal + 1);
+
+          for (let i = 0; i < len; i++) {
+            const v = plane[i];
+            if (v >= maxVal) satCount++;
+            if (fg[i]) {
+              fgCount++;
+              fgSum += v;
+              fgSq += v * v;
+              fgHist[v < maxVal + 1 ? v : maxVal]++;
+            }
+            const isBg = bg ? bg[i] === 1 : fg[i] === 0;
+            if (isBg) {
+              bgCount++;
+              bgSum += v;
+              bgSq += v * v;
+            }
+          }
+
+          const sigMean = fgCount > 0 ? fgSum / fgCount : 0;
+          const sigSd = fgCount > 1 ? Math.sqrt(Math.max(0, (fgSq - (fgSum * fgSum) / fgCount) / (fgCount - 1))) : 0;
+          const sigMedian = computeMedianFromHist(fgHist, fgCount);
+
+          const bgMean = bgCount > 0 ? bgSum / bgCount : 0;
+          const bgSd = bgCount > 1 ? Math.sqrt(Math.max(0, (bgSq - (bgSum * bgSum) / bgCount) / (bgCount - 1))) : 0;
+
+          const netMfi = sigMean - bgMean;
+          const sbr = bgMean > 0 ? sigMean / bgMean : null;
+          const snr = bgSd > 0 ? netMfi / bgSd : null;
+          const fgPct = (fgCount / len) * 100;
+
+          channelMetrics.push({
+            name: dataset.channelNames[c],
+            threshold: thresholds[c],
+            sigMean, sigSd, sigMedian,
+            bgMean, bgSd,
+            netMfi, sbr, snr,
+            fgPct, satCount,
+          });
+        }
+      } else {
+        // --- Full 3D Z-Stack Volume Quantification ---
+        const thresholds = [];
+        for (let c = 0; c < numChannels; c++) {
+          const volHist = new Uint32Array(maxVal + 1);
+          for (let z = 0; z < numSlices; z++) {
+            const sl = channels[c][z];
+            for (let i = 0; i < len; i++) {
+              const v = sl[i];
+              volHist[v <= maxVal ? v : maxVal]++;
+            }
+          }
+          let t;
+          if (method === 'manual') {
+            t = state.manualThresholds[c] !== undefined ? state.manualThresholds[c] : thresholdLi(volHist);
+          } else if (method === 'otsu') {
+            t = thresholdOtsu(volHist);
+          } else if (method === 'triangle') {
+            t = thresholdTriangle(volHist);
+          } else {
+            t = thresholdLi(volHist);
+          }
+          thresholds.push(t);
+        }
+
+        // Accumulators per channel
+        const stats = Array.from({ length: numChannels }, () => ({
+          fgCount: 0, fgSum: 0, fgSq: 0,
+          bgCount: 0, bgSum: 0, bgSq: 0,
+          satCount: 0, fgHist: new Uint32Array(maxVal + 1),
+        }));
+
+        // Also build 2D MIP masks for viewer overlay
+        const union2D = new Uint8Array(len);
+        for (let c = 0; c < numChannels; c++) {
+          const fg2D = new Uint8Array(len);
+          for (let i = 0; i < len; i++) {
+            if (displayPlanes[c][i] >= thresholds[c]) {
+              fg2D[i] = 1;
+              union2D[i] = 1;
+            }
+          }
+          fgMasks2D.push(fg2D);
+        }
+        const dilated2D = dilateMask2D(union2D, width, height, dilation);
+        for (let i = 0; i < len; i++) bgMask2D[i] = dilated2D[i] ? 0 : 1;
+
+        // Slice-by-slice 3D quantification
+        for (let z = 0; z < numSlices; z++) {
+          let sliceBg = null;
+          if (bgMode === 'cell-free') {
+            const sliceUnion = new Uint8Array(len);
+            for (let c = 0; c < numChannels; c++) {
+              const sl = channels[c][z];
+              const t = thresholds[c];
+              for (let i = 0; i < len; i++) {
+                if (sl[i] >= t) sliceUnion[i] = 1;
+              }
+            }
+            const dil = dilateMask2D(sliceUnion, width, height, dilation);
+            sliceBg = new Uint8Array(len);
+            for (let i = 0; i < len; i++) sliceBg[i] = dil[i] ? 0 : 1;
+          }
+
+          for (let c = 0; c < numChannels; c++) {
+            const sl = channels[c][z];
+            const t = thresholds[c];
+            const st = stats[c];
+            for (let i = 0; i < len; i++) {
+              const v = sl[i];
+              if (v >= maxVal) st.satCount++;
+              const isFg = v >= t;
+              if (isFg) {
+                st.fgCount++;
+                st.fgSum += v;
+                st.fgSq += v * v;
+                st.fgHist[v <= maxVal ? v : maxVal]++;
+              }
+              const isBg = sliceBg ? sliceBg[i] === 1 : !isFg;
+              if (isBg) {
+                st.bgCount++;
+                st.bgSum += v;
+                st.bgSq += v * v;
+              }
+            }
+          }
+        }
+
+        const totalVoxels = len * numSlices;
+        for (let c = 0; c < numChannels; c++) {
+          const st = stats[c];
+          const sigMean = st.fgCount > 0 ? st.fgSum / st.fgCount : 0;
+          const sigSd = st.fgCount > 1 ? Math.sqrt(Math.max(0, (st.fgSq - (st.fgSum * st.fgSum) / st.fgCount) / (st.fgCount - 1))) : 0;
+          const sigMedian = computeMedianFromHist(st.fgHist, st.fgCount);
+          const bgMean = st.bgCount > 0 ? st.bgSum / st.bgCount : 0;
+          const bgSd = st.bgCount > 1 ? Math.sqrt(Math.max(0, (st.bgSq - (st.bgSum * st.bgSum) / st.bgCount) / (st.bgCount - 1))) : 0;
+          const netMfi = sigMean - bgMean;
+          const sbr = bgMean > 0 ? sigMean / bgMean : null;
+          const snr = bgSd > 0 ? netMfi / bgSd : null;
+          const fgPct = (st.fgCount / totalVoxels) * 100;
+
+          channelMetrics.push({
+            name: dataset.channelNames[c],
+            threshold: thresholds[c],
+            sigMean, sigSd, sigMedian,
+            bgMean, bgSd,
+            netMfi, sbr, snr,
+            fgPct, satCount: st.satCount,
+          });
+        }
+      }
+
+      // Compute Z-Profile (per-slice Signal MFI & BG MFI)
+      const zProfile = Array.from({ length: numChannels }, () => ({ sig: [], bg: [] }));
+      for (let z = 0; z < numSlices; z++) {
+        for (let c = 0; c < numChannels; c++) {
+          const sl = channels[c][z];
+          const t = channelMetrics[c].threshold;
+          let fgSum = 0, fgN = 0, bgSum = 0, bgN = 0;
+          for (let i = 0; i < len; i++) {
+            const v = sl[i];
+            if (v >= t) {
+              fgSum += v;
+              fgN++;
+            } else if (bgMask2D[i] || bgMode === 'inverse') {
+              bgSum += v;
+              bgN++;
+            }
+          }
+          zProfile[c].sig.push(fgN > 0 ? fgSum / fgN : 0);
+          zProfile[c].bg.push(bgN > 0 ? bgSum / bgN : 0);
+        }
+      }
+
+      return {
+        datasetId: dataset.id,
+        fileName: dataset.fileName,
+        channelMetrics,
+        displayPlanes,
+        fgMasks2D,
+        bgMask2D,
+        zProfile,
+      };
+    }
+
+    // =========================================================================
+    // 7. RENDERING FUNCTIONS (VIEWER, TABLES, Z-PROFILE CHART)
+    // =========================================================================
+    function getPercentileMax(plane, maxVal, pct = 0.995) {
+      const hist = buildHistogram(plane, maxVal);
+      const target = plane.length * pct;
+      let acc = 0;
+      for (let i = 0; i < hist.length; i++) {
+        acc += hist[i];
+        if (acc >= target) return Math.max(10, i);
+      }
+      return maxVal;
+    }
+
+    function renderAll() {
+      if (state.datasets.length === 0) {
+        document.getElementById('workspace').classList.add('hidden');
+        return;
+      }
+      document.getElementById('workspace').classList.remove('hidden');
+
+      if (state.activeIndex >= state.datasets.length) {
+        state.activeIndex = 0;
+      }
+
+      const activeDs = state.datasets[state.activeIndex];
+
+      // Ensure Z-slice slider bounds
+      const zInput = document.getElementById('inputZSlice');
+      zInput.max = Math.max(0, activeDs.numSlices - 1);
+      if (state.activeZSlice >= activeDs.numSlices) {
+        state.activeZSlice = Math.floor(activeDs.numSlices / 2);
+      }
+      zInput.value = state.activeZSlice;
+      document.getElementById('zSliceLabel').textContent = `Z = ${state.activeZSlice + 1} / ${activeDs.numSlices}`;
+
+      // Quantify all datasets
+      state.resultsCache = state.datasets.map((ds) => quantifyDataset(ds));
+      const activeRes = state.resultsCache[state.activeIndex];
+
+      // Sync manual threshold inputs if needed
+      renderManualThresholdInputs(activeDs, activeRes);
+
+      renderFileTabs();
+      renderMetadataBar(activeDs);
+      renderCanvasViewer(activeDs, activeRes);
+      renderPerImageTable(activeDs, activeRes);
+      renderReplicateSummary();
+      renderZProfileChart(activeDs, activeRes);
+    }
+
+    function renderFileTabs() {
+      const container = document.getElementById('fileTabs');
+      container.innerHTML = '';
+      state.datasets.forEach((ds, idx) => {
+        const isActive = idx === state.activeIndex;
+        const tab = document.createElement('div');
+        tab.className = `inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
+          isActive
+            ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-300'
+            : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+        }`;
+        tab.innerHTML = `
+          <span class="truncate max-w-[200px] font-mono">${ds.fileName}</span>
+          <button data-remove="${idx}" class="text-slate-500 hover:text-rose-400 ml-1" title="Remove file">&times;</button>
+        `;
+        tab.addEventListener('click', (e) => {
+          if (e.target.dataset.remove !== undefined) {
+            e.stopPropagation();
+            const rIdx = parseInt(e.target.dataset.remove, 10);
+            state.datasets.splice(rIdx, 1);
+            if (state.activeIndex >= state.datasets.length) {
+              state.activeIndex = Math.max(0, state.datasets.length - 1);
+            }
+            renderAll();
+          } else {
+            state.activeIndex = idx;
+            renderAll();
+          }
+        });
+        container.appendChild(tab);
+      });
+    }
+
+    function renderMetadataBar(ds) {
+      const bar = document.getElementById('activeMetaBar');
+      const pills = [
+        `<span class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 font-mono">${ds.width} × ${ds.height} px</span>`,
+        `<span class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 font-mono">${ds.numSlices} Z-slices</span>`,
+        `<span class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 font-mono">${ds.bpcSignificant}-bit (0–${ds.maxVal})</span>`,
+        `<span class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">${ds.objective}</span>`,
+      ];
+      if (ds.pmtOffsets && ds.pmtOffsets.some((o) => o < 0)) {
+        pills.push(
+          `<span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30">⚠ Negative PMT Offset Detected (BG clipped to 0)</span>`
+        );
+      }
+      bar.innerHTML = pills.join('');
+    }
+
+    function renderManualThresholdInputs(ds, res) {
+      const panel = document.getElementById('manualThresholdPanel');
+      const container = document.getElementById('manualThresholdInputs');
+      if (state.thresholdMethod !== 'manual') {
+        panel.classList.add('hidden');
+        return;
+      }
+      panel.classList.remove('hidden');
+      container.innerHTML = '';
+
+      for (let c = 0; c < ds.numChannels; c++) {
+        const curVal = state.manualThresholds[c] !== undefined ? state.manualThresholds[c] : res.channelMetrics[c].threshold;
+        state.manualThresholds[c] = curVal;
+        const lut = getChannelLUT(ds.channelNames[c], c);
+        const div = document.createElement('div');
+        div.className = 'p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5';
+        div.innerHTML = `
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-medium truncate" style="color:${lut.hex}">${ds.channelNames[c]}</span>
+            <input type="number" min="1" max="${ds.maxVal}" value="${curVal}" data-ch="${c}" class="manual-num w-16 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-right font-mono text-xs text-white" />
+          </div>
+          <input type="range" min="1" max="${ds.maxVal}" value="${curVal}" data-ch="${c}" class="manual-range w-full accent-cyan-500 cursor-pointer" />
+        `;
+        container.appendChild(div);
+      }
+
+      container.querySelectorAll('.manual-num, .manual-range').forEach((el) => {
+        el.addEventListener('change', (e) => {
+          const ch = parseInt(e.target.dataset.ch, 10);
+          state.manualThresholds[ch] = Math.max(1, Math.min(ds.maxVal, parseInt(e.target.value, 10) || 1));
+          renderAll();
+        });
+      });
+    }
+
+    function renderCanvasViewer(ds, res) {
+      const grid = document.getElementById('canvasGrid');
+      grid.innerHTML = '';
+
+      const modeLabels = {
+        mip: 'Maximum Intensity Projection (MIP)',
+        mean: 'Mean Intensity Projection',
+        '3d': 'MIP Preview (Quantifying Full 3D Z-Stack)',
+        slice: `Single Z-Slice (Z = ${state.activeZSlice + 1} / ${ds.numSlices})`,
+      };
+      document.getElementById('viewerSubtitle').textContent = `Showing ${modeLabels[state.mode]}`;
+
+      const { width, height, numChannels, maxVal } = ds;
+      const scaleMaxes = [];
+
+      // 1. Per-channel canvases
+      for (let c = 0; c < numChannels; c++) {
+        const plane = res.displayPlanes[c];
+        const fgMask = res.fgMasks2D[c];
+        const lut = getChannelLUT(ds.channelNames[c], c);
+        const sMax = state.autoContrast ? getPercentileMax(plane, maxVal, 0.995) : maxVal;
+        scaleMaxes.push(sMax);
+
+        const card = document.createElement('div');
+        card.className = 'rounded-xl bg-slate-950 border border-slate-800 overflow-hidden flex flex-col';
+        card.innerHTML = `
+          <div class="px-3 py-2 border-b border-slate-800/80 flex items-center justify-between text-xs">
+            <span class="font-semibold truncate" style="color:${lut.hex}">${ds.channelNames[c]}</span>
+            <span class="font-mono text-[10px] text-slate-400">T=${res.channelMetrics[c].threshold}</span>
+          </div>
+          <div class="p-2 flex items-center justify-center bg-black">
+            <canvas width="${width}" height="${height}" class="microscopy-canvas w-full aspect-square rounded-lg"></canvas>
+          </div>
+        `;
+        grid.appendChild(card);
+
+        const canvas = card.querySelector('canvas');
+        const ctx = canvas.getContext('2d');
+        const imgData = ctx.createImageData(width, height);
+        const d = imgData.data;
+
+        for (let i = 0; i < plane.length; i++) {
+          const v = plane[i];
+          const p = i * 4;
+          if (state.showSatHighlight && v >= maxVal) {
+            d[p] = 255; d[p + 1] = 230; d[p + 2] = 0; d[p + 3] = 255;
+          } else {
+            const norm = Math.min(1, v / sMax);
+            let r = Math.round(norm * lut.r);
+            let g = Math.round(norm * lut.g);
+            let b = Math.round(norm * lut.b);
+            if (state.showMaskOverlay && fgMask[i]) {
+              r = Math.min(255, r + 45);
+              g = Math.min(255, g + 45);
+              b = Math.min(255, b + 45);
+            }
+            d[p] = r; d[p + 1] = g; d[p + 2] = b; d[p + 3] = 255;
+          }
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+
+      // 2. Merged RGB Composite Panel
+      const mergeCard = document.createElement('div');
+      mergeCard.className = 'rounded-xl bg-slate-950 border border-slate-800 overflow-hidden flex flex-col';
+      mergeCard.innerHTML = `
+        <div class="px-3 py-2 border-b border-slate-800/80 flex items-center justify-between text-xs">
+          <span class="font-semibold text-white">Merged Composite</span>
+          <span class="font-mono text-[10px] text-slate-400">RGB</span>
+        </div>
+        <div class="p-2 flex items-center justify-center bg-black">
+          <canvas width="${width}" height="${height}" class="microscopy-canvas w-full aspect-square rounded-lg"></canvas>
+        </div>
+      `;
+      grid.appendChild(mergeCard);
+
+      const mCanvas = mergeCard.querySelector('canvas');
+      const mCtx = mCanvas.getContext('2d');
+      const mImg = mCtx.createImageData(width, height);
+      const md = mImg.data;
+      const luts = ds.channelNames.map((n, i) => getChannelLUT(n, i));
+
+      for (let i = 0; i < width * height; i++) {
+        let r = 0, g = 0, b = 0;
+        for (let c = 0; c < numChannels; c++) {
+          const norm = Math.min(1, res.displayPlanes[c][i] / scaleMaxes[c]);
+          r += norm * luts[c].r;
+          g += norm * luts[c].g;
+          b += norm * luts[c].b;
+        }
+        const p = i * 4;
+        md[p] = Math.min(255, Math.round(r));
+        md[p + 1] = Math.min(255, Math.round(g));
+        md[p + 2] = Math.min(255, Math.round(b));
+        md[p + 3] = 255;
+      }
+      mCtx.putImageData(mImg, 0, 0);
+
+      // 3. Cell-Free Background Mask Panel
+      let bgCount = 0;
+      for (let i = 0; i < res.bgMask2D.length; i++) if (res.bgMask2D[i]) bgCount++;
+      const bgPct = ((bgCount / res.bgMask2D.length) * 100).toFixed(1);
+
+      const bgCard = document.createElement('div');
+      bgCard.className = 'rounded-xl bg-slate-950 border border-slate-800 overflow-hidden flex flex-col';
+      bgCard.innerHTML = `
+        <div class="px-3 py-2 border-b border-slate-800/80 flex items-center justify-between text-xs">
+          <span class="font-semibold text-cyan-400">Cell-Free BG Mask</span>
+          <span class="font-mono text-[10px] text-slate-400">${bgPct}% FOV</span>
+        </div>
+        <div class="p-2 flex items-center justify-center bg-black">
+          <canvas width="${width}" height="${height}" class="microscopy-canvas w-full aspect-square rounded-lg"></canvas>
+        </div>
+      `;
+      grid.appendChild(bgCard);
+
+      const bCanvas = bgCard.querySelector('canvas');
+      const bCtx = bCanvas.getContext('2d');
+      const bImg = bCtx.createImageData(width, height);
+      const bd = bImg.data;
+      for (let i = 0; i < res.bgMask2D.length; i++) {
+        const p = i * 4;
+        if (res.bgMask2D[i]) {
+          bd[p] = 14; bd[p + 1] = 116; bd[p + 2] = 144; bd[p + 3] = 255; // Cyan-teal BG
+        } else {
+          bd[p] = 15; bd[p + 1] = 23; bd[p + 2] = 42; bd[p + 3] = 255;   // Dark cell exclusion
+        }
+      }
+      bCtx.putImageData(bImg, 0, 0);
+    }
+
+    function renderPerImageTable(ds, res) {
+      document.getElementById('activeFileTitle').textContent = ds.fileName;
+      const tbody = document.getElementById('perImageTableBody');
+      tbody.innerHTML = '';
+
+      res.channelMetrics.forEach((m, idx) => {
+        const lut = getChannelLUT(m.name, idx);
+        const sbrHtml = m.sbr !== null ? `${m.sbr.toFixed(2)}×` : `<span class="text-amber-400 font-mono text-xs">N/A (BG=0)</span>`;
+        const snrHtml = m.snr !== null ? m.snr.toFixed(2) : `<span class="text-amber-400 font-mono text-xs">N/A</span>`;
+        const satHtml = m.satCount > 0
+          ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-mono bg-amber-500/20 text-amber-300 border border-amber-500/30">⚠ ${m.satCount}</span>`
+          : `<span class="text-slate-500 font-mono">0</span>`;
+
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-800/40 transition';
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 font-medium flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${lut.hex}"></span>
+            <span class="text-slate-200">${m.name}</span>
+          </td>
+          <td class="py-2.5 px-3 text-right font-mono text-slate-300">${m.threshold}</td>
+          <td class="py-2.5 px-3 text-right font-mono text-white">${m.sigMean.toFixed(2)} <span class="text-slate-500">± ${m.sigSd.toFixed(2)}</span></td>
+          <td class="py-2.5 px-3 text-right font-mono text-slate-300">${m.sigMedian.toFixed(1)}</td>
+          <td class="py-2.5 px-3 text-right font-mono text-slate-300">${m.bgMean.toFixed(2)} <span class="text-slate-500">± ${m.bgSd.toFixed(2)}</span></td>
+          <td class="py-2.5 px-3 text-right font-mono font-semibold text-cyan-300">${m.netMfi.toFixed(2)}</td>
+          <td class="py-2.5 px-3 text-right font-mono text-slate-200">${sbrHtml}</td>
+          <td class="py-2.5 px-3 text-right font-mono text-slate-200">${snrHtml}</td>
+          <td class="py-2.5 px-3 text-right font-mono text-slate-400">${m.fgPct.toFixed(1)}%</td>
+          <td class="py-2.5 px-3 text-right">${satHtml}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function meanAndSampleSD(arr) {
+      const valid = arr.filter((v) => v !== null && !isNaN(v));
+      if (valid.length === 0) return null;
+      const mean = valid.reduce((a, b) => a + b, 0) / valid.length;
+      if (valid.length < 2) return { mean, sd: 0 };
+      const variance = valid.reduce((a, b) => a + (b - mean) * (b - mean), 0) / (valid.length - 1);
+      return { mean, sd: Math.sqrt(variance) };
+    }
+
+    function renderReplicateSummary() {
+      const section = document.getElementById('replicateSection');
+      const n = state.resultsCache.length;
+      if (n < 2) {
+        section.classList.add('hidden');
+        return;
+      }
+
+      const numCh = state.resultsCache[0].channelMetrics.length;
+      const allMatch = state.resultsCache.every((r) => r.channelMetrics.length === numCh);
+      if (!allMatch) {
+        section.classList.add('hidden');
+        return;
+      }
+
+      section.classList.remove('hidden');
+      document.getElementById('replicateCountBadge').textContent = `n = ${n}`;
+      const tbody = document.getElementById('replicateTableBody');
+      tbody.innerHTML = '';
+
+      for (let c = 0; c < numCh; c++) {
+        const chName = state.resultsCache[0].channelMetrics[c].name;
+        const lut = getChannelLUT(chName, c);
+
+        const sigStats = meanAndSampleSD(state.resultsCache.map((r) => r.channelMetrics[c].sigMean));
+        const bgStats = meanAndSampleSD(state.resultsCache.map((r) => r.channelMetrics[c].bgMean));
+        const netStats = meanAndSampleSD(state.resultsCache.map((r) => r.channelMetrics[c].netMfi));
+        const sbrStats = meanAndSampleSD(state.resultsCache.map((r) => r.channelMetrics[c].sbr));
+        const snrStats = meanAndSampleSD(state.resultsCache.map((r) => r.channelMetrics[c].snr));
+
+        const fmt = (st, suffix = '') =>
+          st ? `${st.mean.toFixed(2)} <span class="text-slate-500">± ${st.sd.toFixed(2)}</span>${suffix}` : `<span class="text-amber-400">N/A</span>`;
+
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-800/40 transition';
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 font-medium flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${lut.hex}"></span>
+            <span class="text-slate-200">${chName}</span>
+          </td>
+          <td class="py-2.5 px-3 text-right font-mono text-white">${fmt(sigStats)}</td>
+          <td class="py-2.5 px-3 text-right font-mono text-slate-300">${fmt(bgStats)}</td>
+          <td class="py-2.5 px-3 text-right font-mono font-semibold text-cyan-300">${fmt(netStats)}</td>
+          <td class="py-2.5 px-3 text-right font-mono text-slate-200">${fmt(sbrStats, '×')}</td>
+          <td class="py-2.5 px-3 text-right font-mono text-slate-200">${fmt(snrStats)}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    function renderZProfileChart(ds, res) {
+      const canvas = document.getElementById('zProfileCanvas');
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(300, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(200, Math.floor(rect.height * dpr));
+
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      const W = rect.width;
+      const H = rect.height;
+
+      ctx.clearRect(0, 0, W, H);
+
+      const pad = { top: 20, right: 24, bottom: 34, left: 56 };
+      const plotW = W - pad.left - pad.right;
+      const plotH = H - pad.top - pad.bottom;
+
+      // Determine Y max
+      let yMax = 10;
+      res.zProfile.forEach((ch) => {
+        ch.sig.forEach((v) => { if (v > yMax) yMax = v; });
+        ch.bg.forEach((v) => { if (v > yMax) yMax = v; });
+      });
+      yMax = Math.ceil(yMax * 1.12);
+
+      // Grid lines
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1;
+      ctx.font = '11px JetBrains Mono, monospace';
+      ctx.fillStyle = '#64748b';
+      ctx.textAlign = 'right';
+
+      const ySteps = 4;
+      for (let i = 0; i <= ySteps; i++) {
+        const val = (yMax / ySteps) * i;
+        const y = pad.top + plotH - (val / yMax) * plotH;
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(pad.left + plotW, y);
+        ctx.stroke();
+        ctx.fillText(Math.round(val).toString(), pad.left - 8, y + 4);
+      }
+
+      // X-axis ticks
+      const nZ = ds.numSlices;
+      ctx.textAlign = 'center';
+      const xStep = Math.max(1, Math.ceil(nZ / 10));
+      for (let z = 0; z < nZ; z += xStep) {
+        const x = pad.left + (nZ > 1 ? (z / (nZ - 1)) * plotW : plotW / 2);
+        ctx.fillText(`Z${z + 1}`, x, H - 10);
+      }
+
+      // Highlight active Z-slice if in slice mode
+      if (state.mode === 'slice' && nZ > 1) {
+        const xCur = pad.left + (state.activeZSlice / (nZ - 1)) * plotW;
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(xCur, pad.top);
+        ctx.lineTo(xCur, pad.top + plotH);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Legend
+      const legend = document.getElementById('zProfileLegend');
+      legend.innerHTML = '';
+
+      // Draw channel lines
+      res.zProfile.forEach((ch, c) => {
+        const lut = getChannelLUT(ds.channelNames[c], c);
+        legend.innerHTML += `
+          <span class="inline-flex items-center gap-1.5 text-slate-300">
+            <span class="w-3 h-0.5 inline-block" style="background:${lut.hex}"></span>
+            <span>${ds.channelNames[c]}</span>
+          </span>
+        `;
+
+        // Signal MFI (Solid)
+        ctx.strokeStyle = lut.hex;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ch.sig.forEach((val, z) => {
+          const x = pad.left + (nZ > 1 ? (z / (nZ - 1)) * plotW : plotW / 2);
+          const y = pad.top + plotH - (val / yMax) * plotH;
+          if (z === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        // Background MFI (Dashed)
+        ctx.strokeStyle = lut.hex;
+        ctx.globalAlpha = 0.55;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ch.bg.forEach((val, z) => {
+          const x = pad.left + (nZ > 1 ? (z / (nZ - 1)) * plotW : plotW / 2);
+          const y = pad.top + plotH - (val / yMax) * plotH;
+          if (z === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.globalAlpha = 1.0;
+        ctx.setLineDash([]);
+      });
+    }
+
+    // =========================================================================
+    // 8. FILE UPLOAD HANDLER & EVENT LISTENERS
+    // =========================================================================
+    async function handleFiles(fileList) {
+      const files = Array.from(fileList).filter((f) => f.name.toLowerCase().endsWith('.nd2'));
+      if (files.length === 0) {
+        showToast('Please select valid .nd2 files.', 'warn');
+        return;
+      }
+
+      const progContainer = document.getElementById('progressContainer');
+      const progBar = document.getElementById('progressBar');
+      const progLabel = document.getElementById('progressLabel');
+      const progPct = document.getElementById('progressPercent');
+      progContainer.classList.remove('hidden');
+
+      let loadedCount = 0;
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        progLabel.textContent = `Parsing ${file.name} (${i + 1}/${files.length})...`;
+        const pct = Math.round(((i + 0.3) / files.length) * 100);
+        progBar.style.width = pct + '%';
+        progPct.textContent = pct + '%';
+
+        // Yield to UI thread so progress bar updates
+        await new Promise((r) => setTimeout(r, 20));
+
+        try {
+          const buffer = await file.arrayBuffer();
+          const parsed = await parseND2Buffer(buffer, file.name);
+          state.datasets.push(parsed);
+          loadedCount++;
+        } catch (err) {
+          showToast(`Error parsing ${file.name}: ${err.message}`, 'error');
+        }
+      }
+
+      progBar.style.width = '100%';
+      progPct.textContent = '100%';
+      setTimeout(() => progContainer.classList.add('hidden'), 600);
+
+      if (loadedCount > 0) {
+        state.activeIndex = state.datasets.length - 1;
+        showToast(`Loaded ${loadedCount} ND2 file${loadedCount > 1 ? 's' : ''} successfully.`);
+        renderAll();
+      }
+    }
+
+    // Drag & Drop + File Input
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    dropZone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+      handleFiles(e.target.files);
+      fileInput.value = '';
+    });
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('border-cyan-400', 'bg-cyan-500/5');
+    });
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('border-cyan-400', 'bg-cyan-500/5');
+    });
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('border-cyan-400', 'bg-cyan-500/5');
+      handleFiles(e.dataTransfer.files);
+    });
+
+    // Load Demo Dataset
+    document.getElementById('btnLoadDemo').addEventListener('click', () => {
+      state.datasets = generateDemoDataset();
+      state.activeIndex = 0;
+      state.manualThresholds = [];
+      showToast('Loaded 3-replicate synthetic 12-bit confocal demo dataset.');
+      renderAll();
+    });
+
+    // Clear All
+    document.getElementById('btnClearAll').addEventListener('click', () => {
+      state.datasets = [];
+      state.resultsCache = [];
+      state.activeIndex = 0;
+      renderAll();
+      showToast('Cleared all datasets.');
+    });
+
+    // Analysis Controls
+    document.getElementById('selectMode').addEventListener('change', (e) => {
+      state.mode = e.target.value;
+      document.getElementById('zSliceControl').classList.toggle('hidden', state.mode !== 'slice');
+      renderAll();
+    });
+
+    document.getElementById('selectThreshold').addEventListener('change', (e) => {
+      state.thresholdMethod = e.target.value;
+      renderAll();
+    });
+
+    document.getElementById('selectBgMode').addEventListener('change', (e) => {
+      state.bgMode = e.target.value;
+      document.getElementById('dilationControl').classList.toggle('opacity-40', state.bgMode !== 'cell-free');
+      renderAll();
+    });
+
+    document.getElementById('inputDilation').addEventListener('input', (e) => {
+      state.dilationRadius = parseInt(e.target.value, 10);
+      document.getElementById('dilationValue').textContent = `${state.dilationRadius} px`;
+      renderAll();
+    });
+
+    document.getElementById('inputZSlice').addEventListener('input', (e) => {
+      state.activeZSlice = parseInt(e.target.value, 10);
+      renderAll();
+    });
+
+    // Viewer Toggles
+    document.getElementById('toggleMaskOverlay').addEventListener('click', (e) => {
+      state.showMaskOverlay = !state.showMaskOverlay;
+      e.target.textContent = `Mask Overlay: ${state.showMaskOverlay ? 'ON' : 'OFF'}`;
+      e.target.className = state.showMaskOverlay
+        ? 'px-3 py-1.5 rounded-lg text-xs font-medium border border-cyan-500/40 bg-cyan-500/15 text-cyan-300 transition cursor-pointer'
+        : 'px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer';
+      renderAll();
+    });
+
+    document.getElementById('toggleSatHighlight').addEventListener('click', (e) => {
+      state.showSatHighlight = !state.showSatHighlight;
+      e.target.textContent = `Saturated Pixels: ${state.showSatHighlight ? 'ON' : 'OFF'}`;
+      e.target.className = state.showSatHighlight
+        ? 'px-3 py-1.5 rounded-lg text-xs font-medium border border-amber-500/40 bg-amber-500/15 text-amber-300 transition cursor-pointer'
+        : 'px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer';
+      renderAll();
+    });
+
+    document.getElementById('toggleAutoContrast').addEventListener('click', (e) => {
+      state.autoContrast = !state.autoContrast;
+      e.target.textContent = state.autoContrast ? 'Contrast: Auto (99.5%)' : 'Contrast: Full Range';
+      e.target.className = state.autoContrast
+        ? 'px-3 py-1.5 rounded-lg text-xs font-medium border border-cyan-500/40 bg-cyan-500/15 text-cyan-300 transition cursor-pointer'
+        : 'px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer';
+      renderAll();
+    });
+
+    // Export & Copy Buttons
+    function buildPerImageDelimited(sep) {
+      const res = state.resultsCache[state.activeIndex];
+      const headers = ['File', 'Mode', 'Channel', 'Threshold_AU', 'Signal_MFI', 'Signal_SD', 'Signal_Median', 'BG_MFI', 'BG_SD', 'Net_MFI', 'SBR', 'SNR', 'FG_Pct', 'Saturated'];
+      const rows = [headers.join(sep)];
+      res.channelMetrics.forEach((m) => {
+        rows.push([
+          res.fileName, state.mode.toUpperCase(), m.name, m.threshold,
+          m.sigMean.toFixed(2), m.sigSd.toFixed(2), m.sigMedian.toFixed(1),
+          m.bgMean.toFixed(2), m.bgSd.toFixed(2), m.netMfi.toFixed(2),
+          m.sbr !== null ? m.sbr.toFixed(2) : 'N/A',
+          m.snr !== null ? m.snr.toFixed(2) : 'N/A',
+          m.fgPct.toFixed(2), m.satCount,
+        ].join(sep));
+      });
+      return rows.join('\n');
+    }
+
+    function buildSummaryDelimited(sep) {
+      const n = state.resultsCache.length;
+      const numCh = state.resultsCache[0].channelMetrics.length;
+      const headers = ['Channel', 'Replicates_N', 'Mode', 'Signal_MFI_Mean', 'Signal_MFI_SD', 'BG_MFI_Mean', 'BG_MFI_SD', 'Net_MFI_Mean', 'Net_MFI_SD', 'SBR_Mean', 'SBR_SD', 'SNR_Mean', 'SNR_SD'];
+      const rows = [headers.join(sep)];
+      for (let c = 0; c < numCh; c++) {
+        const chName = state.resultsCache[0].channelMetrics[c].name;
+        const sig = meanAndSampleSD(state.resultsCache.map((r) => r.channelMetrics[c].sigMean));
+        const bg = meanAndSampleSD(state.resultsCache.map((r) => r.channelMetrics[c].bgMean));
+        const net = meanAndSampleSD(state.resultsCache.map((r) => r.channelMetrics[c].netMfi));
+        const sbr = meanAndSampleSD(state.resultsCache.map((r) => r.channelMetrics[c].sbr));
+        const snr = meanAndSampleSD(state.resultsCache.map((r) => r.channelMetrics[c].snr));
+        rows.push([
+          chName, n, state.mode.toUpperCase(),
+          sig ? sig.mean.toFixed(2) : 'N/A', sig ? sig.sd.toFixed(2) : 'N/A',
+          bg ? bg.mean.toFixed(2) : 'N/A', bg ? bg.sd.toFixed(2) : 'N/A',
+          net ? net.mean.toFixed(2) : 'N/A', net ? net.sd.toFixed(2) : 'N/A',
+          sbr ? sbr.mean.toFixed(2) : 'N/A', sbr ? sbr.sd.toFixed(2) : 'N/A',
+          snr ? snr.mean.toFixed(2) : 'N/A', snr ? snr.sd.toFixed(2) : 'N/A',
+        ].join(sep));
+      }
+      return rows.join('\n');
+    }
+
+    document.getElementById('btnExportImageCSV').addEventListener('click', () => {
+      if (!state.resultsCache[state.activeIndex]) return;
+      const base = state.resultsCache[state.activeIndex].fileName.replace(/\.nd2$/i, '');
+      downloadCSV(`${base}_MFI_${state.mode}.csv`, buildPerImageDelimited(','));
+    });
+
+    document.getElementById('btnCopyPrism').addEventListener('click', () => {
+      if (!state.resultsCache[state.activeIndex]) return;
+      copyTextToClipboard(buildPerImageDelimited('\t'), 'Copied per-image table (TSV) for Prism / Excel!');
+    });
+
+    document.getElementById('btnExportSummaryCSV').addEventListener('click', () => {
+      if (state.resultsCache.length < 2) return;
+      downloadCSV(`ND2_Replicate_Summary_${state.mode}.csv`, buildSummaryDelimited(','));
+    });
+
+    document.getElementById('btnCopySummaryPrism').addEventListener('click', () => {
+      if (state.resultsCache.length < 2) return;
+      copyTextToClipboard(buildSummaryDelimited('\t'), 'Copied replicate summary (TSV) for Prism / Excel!');
+    });
+
+    // Modal
+    document.getElementById('btnOpenModal').addEventListener('click', () => {
+      document.getElementById('infoModal').classList.remove('hidden');
+    });
+    document.getElementById('btnCloseModal').addEventListener('click', () => {
+      document.getElementById('infoModal').classList.add('hidden');
+    });
+    document.getElementById('infoModal').addEventListener('click', (e) => {
+      if (e.target.id === 'infoModal') e.target.classList.add('hidden');
+    });
+
+    // Resize listener for Z-profile chart
+    window.addEventListener('resize', () => {
+      if (state.datasets.length > 0 && state.resultsCache[state.activeIndex]) {
+        renderZProfileChart(state.datasets[state.activeIndex], state.resultsCache[state.activeIndex]);
+      }
+    });
+  </script>
+</body>
+</html>
